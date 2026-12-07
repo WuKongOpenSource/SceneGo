@@ -110,12 +110,12 @@ export const CreatePage: React.FC = () => {
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div data-testid="create-page-content" className="mx-auto w-full max-w-[1440px] px-5 pb-16 pt-[6vh] sm:px-8">
 
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-primary-light px-3.5 py-1.5 font-mono text-xs font-bold tracking-[0.03em] text-primary">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-primary-light px-3.5 py-1.5 font-sans text-xs font-semibold text-primary">
             <span className="h-[7px] w-[7px] animate-pulse rounded-full bg-primary" />
             不懂专业制作，也能完成一部短片
           </div>
 
-          <h1 className="mb-3.5 font-display text-[44px] font-extrabold leading-[1.08] tracking-[-1.5px] text-n900">
+          <h1 className="mb-3.5 font-sans text-[44px] font-bold leading-tight tracking-normal text-n900">
             一句话，
             <br />
             从创意到成片。

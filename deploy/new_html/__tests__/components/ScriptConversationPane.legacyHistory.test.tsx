@@ -18,6 +18,25 @@ import {
 afterEach(cleanup);
 
 describe('ScriptConversationPane legacy history', () => {
+  it('keeps earlier failed attempts before later successful versions', () => {
+    const messages: ScriptConversation['messages'] = [
+      { id: 'source', role: 'user', content: '剧本', status: 'completed', createdAt: 10, updatedAt: 10 },
+      { id: 'first', role: 'assistant', content: '初版', status: 'completed', replyToMessageId: 'source', createdAt: 20, updatedAt: 20 },
+      { id: 'failed-request', role: 'user', content: '旧请求', status: 'completed', createdAt: 30, updatedAt: 30 },
+      { id: 'failed', role: 'assistant', content: '暂时失败', status: 'failed', replyToMessageId: 'failed-request', createdAt: 31, updatedAt: 80 },
+      { id: 'retry', role: 'user', content: '重试', status: 'completed', createdAt: 40, updatedAt: 40 },
+      { id: 'latest', role: 'assistant', content: '新版', status: 'completed', replyToMessageId: 'retry', createdAt: 50, updatedAt: 50 },
+    ];
+    const versions: ScriptStoryboardVersion[] = ['first', 'latest'].map((messageId, index) => ({
+      id: 'version-' + messageId, scriptId: 'script', messageId, versionNo: index + 1, content: '分镜',
+      storyboardItems: [], source: 'ai', status: 'ready', createdAt: 20 + index * 30, updatedAt: 20 + index * 30,
+    }));
+    const snapshot = structuredClone({ messages, versions });
+    expect(orderConversationMessages(messages, versions, '剧本').map(({ id }) => id))
+      .toEqual(['source', 'first', 'failed-request', 'failed', 'retry', 'latest']);
+    expect({ messages, versions }).toEqual(snapshot);
+  });
+
   it('restores the retained file source before an assistant-only first version and later revision requests', () => {
     const original = '标题：月球茶馆开张\n场景一：月球穹顶外，林舟打开茶馆门牌。';
     const messages: ScriptConversation['messages'] = [

@@ -1,12 +1,30 @@
 {
   "schemaVersion": 1,
-  "version": "2026.9.18.1",
-  "updatedAt": "2026-09-18",
+  "version": "2026.12.7",
+  "updatedAt": "2026-12-07",
   "period": {
     "from": "2026-09-16",
-    "to": "2026-09-18"
+    "to": "2026-12-07"
   },
   "records": [
+    {
+      "date": "2026-12-07",
+      "title": "剧本历史、镜头设计和新建页修复",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "修复剧本对话历史的排序。旧的失败尝试会出现在相应位置，最近成功的回复不会被挤到前面。"
+        },
+        {
+          "kind": "fix",
+          "text": "镜头设计暂时无法保存时，明确提示剧本已保留，可以稍后重试。"
+        },
+        {
+          "kind": "fix",
+          "text": "统一“开始新作品”页面的标题和提示语字体，改善可读性。"
+        }
+      ]
+    },
     {
       "date": "2026-09-18",
       "title": "H3 multi-image reference routing and public deployment fixes",

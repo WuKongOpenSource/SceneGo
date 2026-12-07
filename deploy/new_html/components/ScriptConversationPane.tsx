@@ -261,21 +261,30 @@ export const orderConversationMessages = (
       || messages.find(message => message.role === 'user'),
   );
 
-  orderedVersions.forEach(version => {
-    const versionMessage = version.messageId ? messagesById.get(version.messageId) : undefined;
-    if (versionMessage?.replyToMessageId) {
-      append(messagesById.get(versionMessage.replyToMessageId));
-    }
-    append(versionMessage);
+  const compareMessages = (left: ScriptConversationMessage, right: ScriptConversationMessage) =>
+    left.createdAt - right.createdAt
+      || (sourceOrder.get(left.id) ?? 0) - (sourceOrder.get(right.id) ?? 0);
+  const versionEntries = orderedVersions.flatMap(version => {
+    const reply = version.messageId ? messagesById.get(version.messageId) : undefined;
+    if (!reply) return [];
+    const request = reply.replyToMessageId ? messagesById.get(reply.replyToMessageId) : undefined;
+    return [{ request, reply }];
   });
+  const versionMessageIds = new Set(versionEntries.flatMap(({ request, reply }) =>
+    request ? [request.id, reply.id] : [reply.id]));
+  const history = messages.filter(message => !added.has(message.id) && !versionMessageIds.has(message.id))
+    .sort(compareMessages);
 
-  messages
-    .filter(message => !added.has(message.id))
-    .sort((left, right) => (
-      left.createdAt - right.createdAt
-        || (sourceOrder.get(left.id) || 0) - (sourceOrder.get(right.id) || 0)
-    ))
-    .forEach(append);
+  // Merge unversioned attempts without breaking the order of a request and its reply.
+  let nextHistory = 0;
+  for (const { request, reply } of versionEntries) {
+    while (nextHistory < history.length && compareMessages(history[nextHistory], request || reply) < 0) {
+      append(history[nextHistory++]);
+    }
+    append(request);
+    append(reply);
+  }
+  for (; nextHistory < history.length; nextHistory++) append(history[nextHistory]);
 
   return result;
 };
