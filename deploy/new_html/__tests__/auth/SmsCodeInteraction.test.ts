@@ -45,6 +45,27 @@ afterEach(() => {
   vi.clearAllTimers(); vi.useRealTimers();
 });
 
+it('uses the login challenge and email endpoint from the email tab', async () => {
+  const { win, widget, accept, fetchMock } = await boot({ path: '/login' });
+  win.document.querySelector('[data-method="email"]').click();
+  const identity = win.document.getElementById('identity');
+  expect(identity.type).toBe('email');
+  identity.value = 'person@example.test';
+  win.document.getElementById('password').value = 'test-password';
+  const pending = win.handleSubmit({ preventDefault() {} });
+  await flush();
+  expect(widget.verify).toHaveBeenCalledWith('login');
+  fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ detail: '测试错误' }) });
+  accept();
+  await pending;
+  const call = fetchMock.mock.calls.find(([url]) => url === '/api/auth/email/login');
+  expect(JSON.parse(call?.[1].body)).toEqual({
+    email: 'person@example.test',
+    password: 'test-password',
+    captcha_verification: token,
+  });
+});
+
 describe('SMS code interaction', () => {
   it('opens the puzzle on click and never sends before server verification', async () => {
     const { win, widget, smsCalls } = await boot();

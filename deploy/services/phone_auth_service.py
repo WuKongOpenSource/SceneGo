@@ -10,6 +10,7 @@ from services.password_service import hash_password, validate_password_input, ve
 
 
 PHONE_RE = re.compile(r"^1[3-9]\d{9}$")
+VIETNAM_MOBILE_RE = re.compile(r"^(?:\+84|0084|0)([35789][0-9]{8})$")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 EMAIL_PREFERENCE_KEYS = {"task_success", "task_failure", "credit_alert", "sharing"}
 
@@ -44,6 +45,9 @@ class AccountNotFound(PhoneAuthError):
 
 def normalize_phone(value: str) -> str:
     phone = re.sub(r"[\s-]", "", (value or "").strip())
+    vietnam = VIETNAM_MOBILE_RE.fullmatch(phone)
+    if vietnam:
+        return f"+84{vietnam[1]}"
     for prefix in ("+86", "0086", "86"):
         if phone.startswith(prefix) and len(phone) > 11:
             phone = phone[len(prefix):]
@@ -128,6 +132,21 @@ async def login_phone_password(*, phone: str, password: str, user_dao: Any) -> d
     if needs_upgrade:
         await user_dao.update_password_hash(user["user_id"], hash_password(password))
     await user_dao.update_last_login(user["user_id"])
+    return user
+
+
+async def login_email_password(*, email: str, password: str, user_dao: Any) -> dict[str, Any]:
+    identity = normalize_email(email)
+    match = await user_dao.get_user_by_verified_email(identity) if identity else None
+    user = await user_dao.get_user_auth_by_id(match["user_id"]) if match else None
+    if not user or not user.get("email_verified") or normalize_email(user.get("email")) != identity:
+        raise InvalidCredentials("email or password is incorrect")
+    _assert_active(user)
+    valid, needs_upgrade = verify_password_hash(password, user.get("password_hash") or "")
+    if not valid:
+        raise InvalidCredentials("email or password is incorrect")
+    if needs_upgrade:
+        await user_dao.update_password_hash(user["user_id"], hash_password(password))
     return user
 
 

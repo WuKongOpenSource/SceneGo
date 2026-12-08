@@ -26,6 +26,7 @@ SESSION_ESTABLISHING_PATHS = frozenset(
         "/api/auth/login",
         "/api/auth/phone/register",
         "/api/auth/phone/login",
+        "/api/auth/email/login",
         "/api/auth/legacy/bind-phone",
         "/api/auth/phone/password-reset",
     }

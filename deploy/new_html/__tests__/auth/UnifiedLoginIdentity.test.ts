@@ -35,7 +35,7 @@ describe('unified account and phone login contract', () => {
 
   it('routes password identities by phone shape and preserves mandatory binding', () => {
     expect(loginHtml).toContain("const identity = field('identity')");
-    expect(loginHtml).toContain("const phoneLogin = isMainlandPhone(identity)");
+    expect(loginHtml).toContain("const phoneLogin = isPhoneNumber(identity)");
     expect(loginHtml).toContain("await api('/api/login', { username: identity, password: field('password'), captcha_verification: captchaVerification })");
     expect(loginHtml).toContain("await api('/api/auth/phone/login'");
     expect(loginHtml).toContain('result.requires_phone_binding && result.binding_token');

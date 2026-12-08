@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -235,3 +237,50 @@ async def test_phone_password_login_sets_the_browser_session_cookie(monkeypatch)
     assert response.status_code == 200, response.text
     assert response.json()["session_mode"] == "cookie"
     assert response.cookies.get(session_cookie_name()) == "token:user_phone"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("verified", "password", "expected"), [
+    (True, "test-password", 200),
+    (True, "wrong-password", 401),
+    (False, "test-password", 401),
+])
+async def test_email_login_requires_a_verified_identity_and_password(monkeypatch, verified, password, expected):
+    from services.password_service import hash_password
+
+    dao = SessionUserDao()
+    dao.get_user_by_verified_email = AsyncMock(return_value={"user_id": "user_phone"} if verified else None)
+    dao.get_user_auth_by_id = AsyncMock(return_value={
+        "user_id": "user_phone",
+        "status": "active",
+        "email": "person@example.test",
+        "email_verified": verified,
+        "password_hash": hash_password("test-password"),
+    })
+    rate_limit = AsyncMock()
+    captcha = AsyncMock()
+    monkeypatch.setattr(phone_auth, "consume_login_attempt", rate_limit)
+    monkeypatch.setattr(phone_auth, "verify_captcha", captcha)
+    monkeypatch.setattr(phone_auth, "clear_login_identity", AsyncMock())
+    monkeypatch.setattr(phone_auth, "grant_daily_login_points", AsyncMock(return_value={}))
+
+    app = FastAPI()
+    app.include_router(phone_auth.create_phone_auth_router(
+        get_redis_client=lambda: object(),
+        create_session_token=lambda user_id, **kwargs: f"token:{user_id}",
+        require_auth_dependency=lambda: "user_phone",
+        user_dao=dao,
+        logger=Logger(),
+    ))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/auth/email/login", json={
+            "email": " Person@EXAMPLE.test ", "password": password, "captcha_verification": "proof",
+        })
+
+    assert response.status_code == expected
+    assert rate_limit.call_args.kwargs["identity"] == "person@example.test"
+    assert captcha.call_args.kwargs["expected_action"] == "login"
+    if expected == 200:
+        assert response.cookies.get(session_cookie_name()) == "token:user_phone"
+    else:
+        assert session_cookie_name() not in response.cookies
