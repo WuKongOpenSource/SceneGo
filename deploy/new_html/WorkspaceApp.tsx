@@ -2551,7 +2551,11 @@ const WorkspaceApp: React.FC<WorkspaceAppProps> = ({
     } catch (error) {
       const message = summarizePipelineError(error);
       console.error('生成镜头设计失败:', error);
-      setConversationError(`生成镜头设计失败：${message}`);
+      setConversationError(
+        /^batchCreateStoryboardItems 服务暂时异常 \(5\d{2}\)，系统将自动重试$/.test(message)
+          ? '镜头设计已生成，但未能保存。剧本已保留，请稍后重试。'
+          : `生成镜头设计失败：${message}`,
+      );
     } finally {
       setConversationSendingId(null);
       setShotGenerationProgress(null);

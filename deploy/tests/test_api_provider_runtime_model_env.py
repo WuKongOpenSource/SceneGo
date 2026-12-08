@@ -1731,7 +1731,12 @@ async def test_gemini_chat_result_uses_shared_runtime_chat_completion(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_video_reverse_uses_runtime_gemini_text_model(monkeypatch, tmp_path):
+@pytest.mark.parametrize(('configured_model', 'expected_model'), [
+    ('gemini-video-reverse-runtime-model', 'gemini-video-reverse-runtime-model'),
+    ('gemini-2.5-flash', 'gemini-3.5-flash-lite'),
+    ('models/gemini-2.5-flash', 'gemini-3.5-flash-lite'),
+])
+async def test_video_reverse_uses_runtime_gemini_text_model(monkeypatch, tmp_path, configured_model, expected_model):
     env_key = get_provider_env_key("gemini-text")
     assert env_key
     endpoint_env = get_endpoint_env_key(env_key)
@@ -1742,7 +1747,7 @@ async def test_video_reverse_uses_runtime_gemini_text_model(monkeypatch, tmp_pat
 
     monkeypatch.setenv(env_key, "test-text-key")
     monkeypatch.setenv(endpoint_env, "https://text-runtime.example.test/v1")
-    monkeypatch.setenv(model_env, "gemini-video-reverse-runtime-model")
+    monkeypatch.setenv(model_env, configured_model)
 
     def fake_post(url, **kwargs):
         calls.append({"url": url, **kwargs})
@@ -1757,7 +1762,7 @@ async def test_video_reverse_uses_runtime_gemini_text_model(monkeypatch, tmp_pat
     assert result["storyboard_description"] == "shot frame"
     assert result["shot_design"] == "shot frame"
     assert calls[0]["url"] == "https://text-runtime.example.test/v1/chat/completions"
-    assert calls[0]["json"]["model"] == "gemini-video-reverse-runtime-model"
+    assert calls[0]["json"]["model"] == expected_model
     assert calls[0]["json"]["temperature"] == 0.3
     assert calls[0]["json"]["messages"][0]["content"][0]["type"] == "text"
     assert calls[0]["json"]["messages"][0]["content"][1]["type"] == "image_url"

@@ -758,6 +758,12 @@
 - 用途：已审核验证码模板 ID。
 - 格式：供应商模板代码，不是短信正文。
 
+### `OSTORY_SMS_VN_FPT_CONFIG_FILE`
+
+仅在有独立 FPT OTP 账户的部署中设置，值为只读 JSON 密钥文件路径。文件提供 `client_id`、`client_secret`、`brand_name` 和审核通过的 `otp_template`，模板必须包含一个 `{code}`。可选 `base_url` 为供应商分配的 HTTPS 入口（`https://int.sms.fpt.net` 或 `https://app.sms.fpt.net`）。
+
+配置可读且字段有效时，`/api/auth/captcha-config` 的 `phone_regions` 包含 `VN`。实际送达还依赖 FPT 的账户授权、品牌与模板，以及服务器出口白名单。确认供应商配置后，用授权号码验证收件后再对外开放。
+
 验证短信时必须检查：手机号规范化、用途隔离、验证码哈希存储、过期、单次消费、IP/手机号/设备限速、日上限、账号枚举政策和供应商失败映射。前端提交的 `captcha_verification` 必须由后端真实校验；仅有字段但不验证不构成验证码防护。
 
 ## 10. 微信支付 APIv3

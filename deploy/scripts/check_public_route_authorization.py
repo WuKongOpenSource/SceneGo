@@ -35,6 +35,7 @@ ANONYMOUS_API_ROUTES = frozenset(
         ("POST", "/api/auth/sms-code"),
         ("POST", "/api/auth/phone/register"),
         ("POST", "/api/auth/phone/login"),
+        ("POST", "/api/auth/email/login"),
         ("POST", "/api/auth/legacy/bind-phone"),
         ("POST", "/api/auth/phone/password-reset"),
         ("POST", "/api/auth/register"),

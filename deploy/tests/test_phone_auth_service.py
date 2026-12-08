@@ -201,3 +201,53 @@ async def test_username_conflict_retry_is_bounded_and_database_failure_is_not_re
     dao.create_phone_user = AsyncMock(side_effect=RuntimeError('database unavailable'))
     with pytest.raises(RuntimeError,match='database unavailable'): await code_login(dao)
     assert dao.create_phone_user.await_count == 1
+
+
+@pytest.mark.parametrize("phone", ("+84 912 345 678", "0084-912-345-678", "0912345678"))
+def test_vietnam_phone_formats_share_the_same_login_identity(phone):
+    assert svc.normalize_phone(phone) == "+84912345678"
+
+
+@pytest.mark.asyncio
+async def test_fpt_sends_the_otp_using_the_authorized_session(monkeypatch, tmp_path):
+    import base64
+    import json
+
+    import httpx
+
+    from services import sms_provider_service as sms
+
+    monkeypatch.delenv("OSTORY_SMS_VN_FPT_CONFIG_FILE", raising=False)
+    assert sms.sms_phone_regions() == ["CN"]
+    with pytest.raises(sms.SmsProviderError):
+        sms.build_sms_provider("+84912345678")
+
+    settings = tmp_path / "sms.json"
+    settings.write_text(json.dumps({
+        "client_id": "test-client",
+        "client_secret": "test-value",
+        "brand_name": "SceneGo",
+        "otp_template": "Mã xác thực: {code}",
+        "base_url": "https://app.sms.fpt.net",
+    }), encoding="utf-8")
+    monkeypatch.setenv("OSTORY_SMS_VN_FPT_CONFIG_FILE", str(settings))
+    assert sms.sms_phone_regions() == ["CN", "VN"]
+
+    calls = []
+    def handle(request):
+        calls.append((request.url.path, json.loads(request.content)))
+        if request.url.path == "/oauth2/token":
+            return httpx.Response(200, json={"access_token": "test-token"})
+        return httpx.Response(200, json={"error": 0, "MessageId": "test-message"})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(sms.httpx, "AsyncClient", lambda **kwargs: client(
+        transport=httpx.MockTransport(handle), **kwargs,
+    ))
+    assert await sms.build_sms_provider("+84912345678").send_code("+84912345678", "012345", "login") == "test-message"
+
+    (token_path, token_request), (sms_path, sms_request) = calls
+    assert (token_path, sms_path) == ("/oauth2/token", "/api/push-brandname-otp")
+    assert sms_request["session_id"] == token_request["session_id"]
+    assert sms_request["Phone"] == "84912345678"
+    assert base64.b64decode(sms_request["Message"]).decode("utf-8") == "Mã xác thực: 012345"

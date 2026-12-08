@@ -22,15 +22,17 @@ from services.phone_auth_service import (
     PhoneAuthError,
     begin_email_binding,
     bind_legacy_phone,
+    login_email_password,
     login_phone_code,
     login_phone_password,
     merge_email_preferences,
+    normalize_email,
     normalize_phone,
     register_phone_account,
     reset_phone_password,
     verify_email_binding,
 )
-from services.sms_provider_service import SmsProviderError, build_sms_provider
+from services.sms_provider_service import SmsProviderError, build_sms_provider, sms_phone_regions
 from services.verification_code_service import (
     VerificationCodeInvalid,
     VerificationCodeManager,
@@ -88,6 +90,12 @@ class PhoneLoginRequest(BaseModel):
     method: Literal["password", "sms_code"] = "password"
     password: Optional[str] = Field(default=None, max_length=128)
     code: Optional[str] = Field(default=None, max_length=6)
+    captcha_verification: Optional[str] = Field(default=None, max_length=8192)
+
+
+class EmailLoginRequest(BaseModel):
+    email: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=1, max_length=128)
     captcha_verification: Optional[str] = Field(default=None, max_length=8192)
 
 
@@ -224,7 +232,7 @@ def create_phone_auth_router(
     @router.get("/api/auth/captcha-config")
     async def captcha_config(request: Request, response: Response):
         try:
-            config = public_captcha_config()
+            config = {**public_captcha_config(), "phone_regions": sms_phone_regions()}
             if config["enabled"] and not TOKEN_PATTERN.fullmatch(request.cookies.get(CAPTCHA_COOKIE, "")):
                 response.set_cookie(
                     CAPTCHA_COOKIE, secrets.token_urlsafe(32), max_age=3600,
@@ -288,7 +296,7 @@ def create_phone_auth_router(
             elif body.purpose == "register" and await user_dao.get_user_by_phone(phone):
                 raise AccountExists("手机号已注册，请直接登录")
 
-            provider = build_sms_provider()
+            provider = build_sms_provider(phone) if phone.startswith("+84") else build_sms_provider()
             result = await manager().issue(
                 channel="sms",
                 target=phone,
@@ -373,6 +381,28 @@ def create_phone_auth_router(
                 )
                 user = await login_phone_password(phone=body.phone, password=body.password, user_dao=user_dao)
                 await clear_login_identity(redis_client, identity=normalized_phone)
+            return await authenticated_response(user, response, request)
+        except Exception as exc:
+            raise map_auth_error(exc) from exc
+
+    @router.post("/api/auth/email/login")
+    async def email_login(body: EmailLoginRequest, response: Response, request: Request):
+        try:
+            email = normalize_email(body.email)
+            if not email:
+                raise InvalidEmail("email is required")
+            redis_client = get_redis_client()
+            remote_ip = request.client.host if request.client else None
+            await consume_login_attempt(redis_client, identity=email, remote_ip=remote_ip)
+            await verify_captcha(
+                body.captcha_verification,
+                remote_ip=remote_ip,
+                expected_action="login",
+                redis_client=redis_client,
+                session_id=request.cookies.get(CAPTCHA_COOKIE, ""),
+            )
+            user = await login_email_password(email=email, password=body.password, user_dao=user_dao)
+            await clear_login_identity(redis_client, identity=email)
             return await authenticated_response(user, response, request)
         except Exception as exc:
             raise map_auth_error(exc) from exc

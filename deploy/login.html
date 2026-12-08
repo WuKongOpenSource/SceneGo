@@ -940,6 +940,7 @@
 
                 <div id="authTabs" class="auth-tabs ui-tabs">
                     <button type="button" class="auth-tab ui-tab active" aria-pressed="true" data-method="password">密码登录</button>
+                    <button type="button" class="auth-tab ui-tab" aria-pressed="false" data-method="email">邮箱登录</button>
                     <button type="button" class="auth-tab ui-tab" aria-pressed="false" data-method="sms_code">验证码登录 / 注册</button>
                 </div>
 
@@ -1138,6 +1139,16 @@
             if (state.view === 'login') {
                 authTitle.textContent = '欢迎回来';
                 authSubtitle.textContent = '使用手机号继续完成你的故事';
+                if (state.method === 'email') {
+                    authSubtitle.textContent = '使用已验证邮箱和账号密码登录';
+                    authForm.innerHTML = input('identity', 'email', '邮箱', 'username')
+                        + input('password', 'password', '密码', 'current-password')
+                        + captchaMarkup()
+                        + submitButton('登录');
+                    authFooter.innerHTML = `还没有账号？ ${footerButton('创建账号', 'register')}`;
+                    queueMicrotask(renderCaptchaWidget);
+                    return;
+                }
                 authForm.innerHTML = input(
                     'identity',
                     state.method === 'password' ? 'text' : 'tel',
@@ -1200,8 +1211,16 @@
             return (document.getElementById(id)?.value || '').trim();
         }
 
-        function isMainlandPhone(value) {
-            return /^((\+?86)|0086)?1[3-9]\d{9}$/.test(value.replace(/[\s-]/g, ''));
+        function isPhoneNumber(value) {
+            const phone = value.replace(/[\s-]/g, '');
+            return /^(?:\+?86|0086)?1[3-9]\d{9}$/.test(phone) ||
+                /^(?:\+84|0084|0)[35789]\d{8}$/.test(phone);
+        }
+
+        function canSendSms(value) {
+            const phone = value.replace(/[\s-]/g, '');
+            const vietnam = /^(?:\+84|0084|0)[35789]\d{8}$/.test(phone);
+            return isPhoneNumber(phone) && (!vietnam || captchaConfig.phone_regions?.includes('VN'));
         }
 
         function phoneFieldValue() {
@@ -1296,9 +1315,9 @@
             if (state.sendingCode || state.countdown > 0) return;
             clearMessage();
             const phone = phoneFieldValue();
-            if (!isMainlandPhone(phone)) {
-                showError('请输入正确的中国大陆手机号');
-                codeMessage('请输入正确的中国大陆手机号', true);
+            if (!isPhoneNumber(phone)) {
+                showError('请输入正确的手机号');
+                codeMessage('请输入正确的手机号', true);
                 return;
             }
             const purpose = smsPurpose();
@@ -1310,6 +1329,7 @@
                 codeMessage('请在弹窗中拖动滑块，验证通过后自动发送短信');
                 const body = { phone, purpose, captcha_verification: await requireCaptcha(`sms_${purpose}`) };
                 if (view !== state.view || method !== state.method) return;
+                if (!canSendSms(phone)) throw new Error('当前未开通该号码的短信通道');
                 if (purpose === 'bind_phone') body.binding_token = sessionStorage.getItem(BINDING_TOKEN_KEY) || '';
                 state.sendingStage = '发送中…';
                 updateCodeButton();
@@ -1365,21 +1385,29 @@
                 let result;
                 if (state.view === 'login') {
                     const identity = field('identity');
-                    const phoneLogin = isMainlandPhone(identity);
+                    const phoneLogin = isPhoneNumber(identity);
                     if (state.method === 'sms_code' && !phoneLogin) {
-                        throw new Error('验证码登录请输入正确的中国大陆手机号');
+                        throw new Error('验证码登录请输入正确的手机号');
                     }
-                    const captchaVerification = state.method === 'password' ? await requireCaptcha('login') : undefined;
+                    const captchaVerification = state.method !== 'sms_code' ? await requireCaptcha('login') : undefined;
                     if (submittingView !== state.view || submittingMethod !== state.method) return;
-                    result = state.method === 'password' && !phoneLogin
-                        ? await api('/api/login', { username: identity, password: field('password'), captcha_verification: captchaVerification })
-                        : await api('/api/auth/phone/login', {
-                            phone: identity,
-                            method: state.method,
-                            password: state.method === 'password' ? field('password') : undefined,
-                            code: state.method === 'sms_code' ? field('code') : undefined,
+                    if (state.method === 'email') {
+                        result = await api('/api/auth/email/login', {
+                            email: identity,
+                            password: field('password'),
                             captcha_verification: captchaVerification,
                         });
+                    } else {
+                        result = state.method === 'password' && !phoneLogin
+                            ? await api('/api/login', { username: identity, password: field('password'), captcha_verification: captchaVerification })
+                            : await api('/api/auth/phone/login', {
+                                phone: identity,
+                                method: state.method,
+                                password: state.method === 'password' ? field('password') : undefined,
+                                code: state.method === 'sms_code' ? field('code') : undefined,
+                                captcha_verification: captchaVerification,
+                            });
+                    }
                     if (result.requires_phone_binding && result.binding_token) {
                         sessionStorage.setItem(BINDING_TOKEN_KEY, result.binding_token);
                         const returnTo = safeLoginRedirect();
@@ -1406,7 +1434,7 @@
                 sessionStorage.removeItem(BINDING_RETURN_KEY);
                 window.location.href = returnTo || '/projects';
             } catch (error) {
-                if (state.view === 'login' && state.method === 'password') resetCaptcha();
+                if (state.view === 'login' && state.method !== 'sms_code') resetCaptcha();
                 if (error.name !== 'CaptchaCancelled') showError(error.message || '操作失败，请稍后重试');
                 button.disabled = false;
                 button.innerHTML = original;

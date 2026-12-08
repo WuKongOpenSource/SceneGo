@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from dao_video_reverse import VideoReverseTaskDAO
 from services.ai_proxy_service import generate_gemini_chat_result
+from services.api_provider_runtime import resolve_provider
 from services.sensitive_data_redaction import redact_sensitive_text
 
 logger = logging.getLogger(__name__)
@@ -244,8 +245,12 @@ async def analyze_segment_frames(
 
         if len(content_parts) == 1:
             raise RuntimeError('No readable video frames')
+        vision_model = resolve_provider('gemini-text').model_name
+        if not vision_model or vision_model.removeprefix('models/') == 'gemini-2.5-flash':
+            vision_model = 'gemini-3.5-flash-lite'
         result = await generate_gemini_chat_result(
             messages=[{'role': 'user', 'content': content_parts}],
+            model=vision_model,
             temperature=0.3,
             allow_failover=False,
             label="Video reverse Gemini vision",
